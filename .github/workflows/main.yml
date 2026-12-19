@@ -1,14 +1,57 @@
 
-      - name: Extract Maya AI project
+name: Build Maya AI APK
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Find and extract project ZIP
         run: |
-          mkdir -p project
-          ZIP_FILE=$(find . -maxdepth 1 -type f -iname '*.zip' -print -quit)
+          ZIP_FILE=$(find . -maxdepth 2 -type f -iname '*.zip' | head -n 1)
           if [ -z "$ZIP_FILE" ]; then
-            echo "ZIP file not found"
-            ls -la
+            echo "Project ZIP not found"
             exit 1
           fi
-          echo "Extracting: $ZIP_FILE"
+          mkdir -p project
           unzip -q "$ZIP_FILE" -d project
-          echo "Project extracted successfully"
-          find project -maxdepth 3 -type f | head -50
+          echo "ZIP extracted successfully"
+
+      - name: Locate Gradle project
+        run: |
+          GRADLE_FILE=$(find project -name gradlew -type f | head -n 1)
+          if [ -z "$GRADLE_FILE" ]; then
+            echo "Gradle wrapper not found"
+            exit 1
+          fi
+          echo "PROJECT_DIR=$(dirname "$GRADLE_FILE")" >> "$GITHUB_ENV"
+
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Build APK
+        run: |
+          cd "$PROJECT_DIR"
+          chmod +x gradlew
+          ./gradlew assembleDebug
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: Maya-AI-APK
+          path: project/**/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
